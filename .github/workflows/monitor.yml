@@ -1,0 +1,60 @@
+name: Monitor
+# Roda a cada 15 minutos. Não entra no eLaw se:
+#  - o monitor estiver pausado pelo botão do app (variável MONITOR_PAUSADO = 1), ou
+#  - o robô deu sinal de vida nos últimos 20 minutos (variável ROBO_VIVO = horário do último sinal).
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+concurrency:
+  group: monitor
+  cancel-in-progress: false
+jobs:
+  monitor:
+    if: vars.MONITOR_PAUSADO != '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: O robô está trabalhando?
+        id: robo
+        env:
+          ROBO_VIVO: ${{ vars.ROBO_VIVO }}
+        run: |
+          agora=$(date +%s); vivo=${ROBO_VIVO:-0}
+          idade=$(( agora - vivo ))
+          if [ "$vivo" != "0" ] && [ $idade -lt 1200 ]; then
+            echo "Robô ativo – monitor fica de fora."
+            echo "pular=1" >> "$GITHUB_OUTPUT"
+          else
+            echo "Robô parado – monitor verifica."
+            echo "pular=0" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.robo.outputs.pular == '0'
+        uses: actions/checkout@v4
+      - if: steps.robo.outputs.pular == '0'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - if: steps.robo.outputs.pular == '0'
+        uses: actions/cache/restore@v4
+        with:
+          path: estado
+          key: estado-${{ github.run_id }}
+          restore-keys: estado-
+      - if: steps.robo.outputs.pular == '0'
+        run: pip install playwright==1.49.0 && python -m playwright install --with-deps chromium
+      - if: steps.robo.outputs.pular == '0'
+        name: Verificar e avisar
+        env:
+          ELAW_URL: ${{ secrets.ELAW_URL }}
+          CLIENTE: ${{ secrets.ELAW_CLIENTE }}
+          ELAW_USUARIO: ${{ secrets.ELAW_USUARIO }}
+          ELAW_SENHA: ${{ secrets.ELAW_SENHA }}
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT: ${{ secrets.TELEGRAM_CHAT }}
+        run: mkdir -p estado && python monitor.py
+      - if: steps.robo.outputs.pular == '0' && always()
+        uses: actions/cache/save@v4
+        with:
+          path: estado
+          key: estado-${{ github.run_id }}
