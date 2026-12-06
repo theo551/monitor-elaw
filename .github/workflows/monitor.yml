@@ -1,4 +1,6 @@
 name: Monitor
+permissions:
+  contents: write
 # agendamento reativado pelo dono do repositório
 # Roda a cada 15 minutos. Não entra no eLaw se:
 #  - o monitor estiver pausado pelo botão do app (variável MONITOR_PAUSADO = 1), ou
