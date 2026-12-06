@@ -245,8 +245,19 @@ def avisar(total, linhas):
         os.remove(ARQ_PROBLEMA)                 # tudo normal de novo
     except OSError:
         pass
+    # disparo manual: confirma no Telegram, no máximo 1 vez a cada 12 h
+    # (o disparo automático de 15 em 15 min também chega como manual)
     if os.environ.get("EVENTO") == "workflow_dispatch":
-        telegram(f"✅ Monitor funcionando. Agora: {total} publicação(ões) de {CLIENTE} aguardando tratamento.")
+        arq_teste = os.path.join("estado", "teste.txt")
+        try:
+            ultimo = float(open(arq_teste).read())
+        except Exception:
+            ultimo = 0
+        if time.time() - ultimo > 12 * 3600:
+            telegram(f"✅ Monitor funcionando. Agora: {total} publicação(ões) de {CLIENTE} aguardando tratamento.")
+            os.makedirs("estado", exist_ok=True)
+            with open(arq_teste, "w") as f:
+                f.write(str(time.time()))
     if total and (novas or total > antes.get("total", 0)):
         corpo = "\n".join(f"• {l['diario']} ({l['data']}, {l['situacao']}): {l['provaveis'] + l['remota']}"
                            for l in linhas[:15])
