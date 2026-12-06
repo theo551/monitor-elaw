@@ -1,4 +1,5 @@
 name: Monitor
+# agendamento reativado pelo dono do repositório
 # Roda a cada 15 minutos. Não entra no eLaw se:
 #  - o monitor estiver pausado pelo botão do app (variável MONITOR_PAUSADO = 1), ou
 #  - o robô deu sinal de vida nos últimos 20 minutos (variável ROBO_VIVO = horário do último sinal).
