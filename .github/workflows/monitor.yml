@@ -52,6 +52,7 @@ jobs:
           ELAW_SENHA: ${{ secrets.ELAW_SENHA }}
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT: ${{ secrets.TELEGRAM_CHAT }}
+          EVENTO: ${{ github.event_name }}
         run: mkdir -p estado && python monitor.py
       - if: steps.robo.outputs.pular == '0' && always()
         uses: actions/cache/save@v4

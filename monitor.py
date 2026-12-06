@@ -134,14 +134,57 @@ async def main():
     avisar(total, linhas_todas)
 
 
+ARQ_CHAT = "estado/chat.txt"
+
+
+def _tg(metodo, dados=None):
+    tok = os.environ.get("TELEGRAM_TOKEN", "")
+    corpo = urllib.parse.urlencode(dados).encode() if dados else None
+    with urllib.request.urlopen(f"https://api.telegram.org/bot{tok}/{metodo}", corpo, timeout=20) as r:
+        return json.loads(r.read().decode())
+
+
+def chat_id():
+    """Conversa do dono do bot: segredo TELEGRAM_CHAT, ou a primeira pessoa que mandou mensagem ao bot
+    (guardada e travada depois disso). Nunca vai para o registro."""
+    c = os.environ.get("TELEGRAM_CHAT", "")
+    if c:
+        return c
+    try:
+        with open(ARQ_CHAT, encoding="utf-8") as f:
+            c = f.read().strip()
+        if c:
+            return c
+    except OSError:
+        pass
+    try:
+        msgs = _tg("getUpdates").get("result", [])
+        for m in msgs:
+            ch = (m.get("message") or {}).get("chat", {})
+            if ch.get("type") == "private":
+                c = str(ch["id"])
+                os.makedirs("estado", exist_ok=True)
+                with open(ARQ_CHAT, "w", encoding="utf-8") as f:
+                    f.write(c)
+                return c
+    except Exception:
+        pass
+    return ""
+
+
 def telegram(texto):
-    tok, chat = os.environ.get("TELEGRAM_TOKEN", ""), os.environ.get("TELEGRAM_CHAT", "")
-    if not tok or not chat:
+    if not os.environ.get("TELEGRAM_TOKEN", ""):
         print("Telegram: não configurado")
         return
-    dados = urllib.parse.urlencode({"chat_id": chat, "text": texto}).encode()
-    urllib.request.urlopen(f"https://api.telegram.org/bot{tok}/sendMessage", dados, timeout=20)
-    print("Telegram: aviso enviado")
+    chat = chat_id()
+    if not chat:
+        print("Telegram: mande uma mensagem para o bot primeiro")
+        return
+    try:
+        _tg("sendMessage", {"chat_id": chat, "text": texto})
+        print("Telegram: aviso enviado")
+    except Exception:
+        print("Telegram: falhou ao enviar")
 
 
 def avisar(total, linhas):
@@ -156,6 +199,8 @@ def avisar(total, linhas):
     chaves = sorted(hashlib.sha256(f"{l['situacao']}|{l['data']}|{l['diario']}".encode()).hexdigest()[:16]
                     for l in linhas)
     novas = [c for c in chaves if c not in antes.get("chaves", [])]
+    if os.environ.get("EVENTO") == "workflow_dispatch":
+        telegram(f"✅ Monitor funcionando. Agora: {total} publicação(ões) de {CLIENTE} aguardando tratamento.")
     if total and (novas or total > antes.get("total", 0)):
         corpo = "\n".join(f"• {l['diario']} ({l['data']}, {l['situacao']}): {l['provaveis'] + l['remota']}"
                            for l in linhas[:15])
