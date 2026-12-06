@@ -103,7 +103,8 @@ async def main():
                                             "Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0"))
         r = await login(pg, usuario, senha)
         if r != "OK":
-            telegram(f"⚠️ Monitor: o login não funcionou ({r}).")
+            problema(f"⚠️ Monitor: o login não funcionou ({r}). "
+                     "Se a senha do eLaw mudou, atualize também o segredo ELAW_SENHA no GitHub.")
             print("Login: falhou")
             sys.exit(1)
         print("Login: ok")
@@ -125,6 +126,7 @@ async def main():
                 linhas = await ler(pg, sit)
             except Exception as e:
                 print("Leitura da tabela: falhou")
+                problema("⚠️ Monitor: entrou no eLaw mas não conseguiu ler a tabela.")
                 sys.exit(1)
             for l in linhas:
                 total += l["provaveis"] + l["remota"]
@@ -190,6 +192,43 @@ def telegram(texto):
         print("Telegram: falhou ao enviar")
 
 
+ARQ_PROBLEMA = "estado/problema.txt"
+
+
+def problema(texto):
+    """Avisa um problema UMA vez só (não repete a cada 15 min); volta a avisar depois que tudo normalizar."""
+    if os.path.exists(ARQ_PROBLEMA):
+        return
+    telegram(texto)
+    os.makedirs("estado", exist_ok=True)
+    with open(ARQ_PROBLEMA, "w", encoding="utf-8") as f:
+        f.write("1")
+
+
+def manter_ativo():
+    """Repositório público: o GitHub desliga o agendamento após 60 dias sem atividade.
+    Uma vez por mês registra a data num arquivo (sem nenhum dado) para manter o agendamento vivo."""
+    import datetime, subprocess
+    mes = datetime.date.today().strftime("%Y-%m")
+    try:
+        with open("ativo.txt", encoding="utf-8") as f:
+            if f.read().strip() == mes:
+                return
+    except OSError:
+        pass
+    try:
+        with open("ativo.txt", "w", encoding="utf-8") as f:
+            f.write(mes + "\n")
+        cmd = ["git", "-c", "user.name=github-actions[bot]",
+               "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com"]
+        subprocess.run(cmd + ["add", "ativo.txt"], check=True, capture_output=True)
+        subprocess.run(cmd + ["commit", "-m", f"manter ativo {mes}"], check=True, capture_output=True)
+        subprocess.run(["git", "push"], check=True, capture_output=True)
+        print("Manutenção mensal: ok")
+    except Exception:
+        print("Manutenção mensal: falhou")
+
+
 def avisar(total, linhas):
     """Só avisa quando aparece coisa nova (linha nova ou total maior que na última verificação)."""
     arq = "estado/ultimo.json"
@@ -202,6 +241,10 @@ def avisar(total, linhas):
     chaves = sorted(hashlib.sha256(f"{l['situacao']}|{l['data']}|{l['diario']}".encode()).hexdigest()[:16]
                     for l in linhas)
     novas = [c for c in chaves if c not in antes.get("chaves", [])]
+    try:
+        os.remove(ARQ_PROBLEMA)                 # tudo normal de novo
+    except OSError:
+        pass
     if os.environ.get("EVENTO") == "workflow_dispatch":
         telegram(f"✅ Monitor funcionando. Agora: {total} publicação(ões) de {CLIENTE} aguardando tratamento.")
     if total and (novas or total > antes.get("total", 0)):
@@ -216,6 +259,7 @@ def avisar(total, linhas):
 
 
 if __name__ == "__main__":
+    manter_ativo()
     try:
         asyncio.run(main())
     except SystemExit:
