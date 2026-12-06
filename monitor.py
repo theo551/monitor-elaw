@@ -2,7 +2,7 @@
 """Monitor (só leitura): entra no sistema, olha a tabela do nome configurado e avisa no Telegram.
 Nunca trata nada. Endereço, nome procurado, usuário e senha vêm dos segredos do GitHub.
 O registro (log) público não mostra nenhum dado: só se a verificação deu certo ou não."""
-import asyncio, hashlib, json, os, re, sys, time, urllib.parse, urllib.request
+import asyncio, hashlib, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
 from playwright.async_api import async_playwright
 
 URL_BASE = os.environ.get("ELAW_URL", "").rstrip("/")
@@ -159,6 +159,7 @@ def chat_id():
         pass
     try:
         msgs = _tg("getUpdates").get("result", [])
+        print(f"Telegram: {len(msgs)} mensagem(ns) recebida(s) pelo bot")
         for m in msgs:
             ch = (m.get("message") or {}).get("chat", {})
             if ch.get("type") == "private":
@@ -167,8 +168,10 @@ def chat_id():
                 with open(ARQ_CHAT, "w", encoding="utf-8") as f:
                     f.write(c)
                 return c
-    except Exception:
-        pass
+    except urllib.error.HTTPError as e:
+        print(f"Telegram: chave do bot recusada (erro {e.code})")
+    except Exception as e:
+        print(f"Telegram: erro {type(e).__name__}")
     return ""
 
 
