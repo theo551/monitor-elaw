@@ -106,7 +106,7 @@ async def main():
             problema(f"⚠️ Monitor: o login não funcionou ({r}). "
                      "Se a senha do eLaw mudou, atualize também o segredo ELAW_SENHA no GitHub.")
             print("Login: falhou")
-            sys.exit(1)
+            sys.exit(0)
         print("Login: ok")
         await livre(pg)
         await pg.goto(URL_BASE + "/main", wait_until="domcontentloaded")
@@ -127,7 +127,7 @@ async def main():
             except Exception as e:
                 print("Leitura da tabela: falhou")
                 problema("⚠️ Monitor: entrou no eLaw mas não conseguiu ler a tabela.")
-                sys.exit(1)
+                sys.exit(0)
             for l in linhas:
                 total += l["provaveis"] + l["remota"]
                 linhas_todas.append({**l, "situacao": sit})
@@ -269,12 +269,55 @@ def avisar(total, linhas):
         json.dump({"total": total, "chaves": chaves}, f)
 
 
+ARQ_FALHAS = "estado/falhas.txt"
+
+
+def motivo(e):
+    """Motivo curto, sem endereço nem dados (o registro é público)."""
+    m = re.search(r"net::ERR_[A-Z_]+", str(e))
+    if m:
+        return m.group(0)
+    if "Timeout" in type(e).__name__ or "Timeout" in str(e)[:200]:
+        return "tempo esgotado"
+    return type(e).__name__
+
+
+def falhas(n=None):
+    try:
+        atual = int(open(ARQ_FALHAS).read())
+    except Exception:
+        atual = 0
+    if n is None:
+        return atual
+    os.makedirs("estado", exist_ok=True)
+    with open(ARQ_FALHAS, "w") as f:
+        f.write(str(n))
+
+
 if __name__ == "__main__":
     manter_ativo()
-    try:
-        asyncio.run(main())
-    except SystemExit:
-        raise
-    except BaseException as e:                     # nada de detalhes no registro público
-        print(f"Erro: {type(e).__name__}")
-        sys.exit(1)
+    # eLaw instável (madrugada, manutenção, rede): tenta 2 vezes; só avisa no Telegram depois de
+    # 3 verificações seguidas sem conseguir (45 min). Termina sem "falha" para o GitHub não mandar e-mail.
+    erro = None
+    for tentativa in (1, 2):
+        try:
+            asyncio.run(main())
+            erro = None
+            break
+        except SystemExit:
+            raise
+        except BaseException as e:                 # nada de detalhes no registro público
+            erro = e
+            print(f"Tentativa {tentativa}: eLaw não respondeu ({motivo(e)})")
+            if tentativa == 1:
+                time.sleep(30)
+    if erro is None:
+        if falhas():
+            falhas(0)
+    else:
+        n = falhas() + 1
+        falhas(n)
+        if n >= 3:
+            problema("⚠️ Monitor: o eLaw não respondeu em 3 verificações seguidas (45 min). "
+                     "Pode ser instabilidade do site. Aviso de novo quando voltar ao normal e falhar outra vez.")
+        sys.exit(0)
