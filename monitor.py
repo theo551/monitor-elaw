@@ -96,7 +96,13 @@ async def main():
         print("Falta cadastrar segredos (ELAW_URL, ELAW_CLIENTE, ELAW_USUARIO, ELAW_SENHA).")
         sys.exit(2)
     async with async_playwright() as p:
-        nav = await p.chromium.launch()
+        try:
+            nav = await p.chromium.launch(channel="chrome")   # Chrome que já vem no servidor do GitHub
+        except Exception:
+            import subprocess                                  # reserva: baixa o Chromium só se precisar
+            subprocess.run([sys.executable, "-m", "playwright", "install", "chromium"],
+                           capture_output=True, timeout=300)
+            nav = await p.chromium.launch()
         pg = await nav.new_page(viewport={"width": 1400, "height": 850}, locale="pt-BR",
                                 timezone_id="America/Fortaleza",
                                 user_agent=("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "

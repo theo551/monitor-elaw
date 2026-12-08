@@ -38,6 +38,7 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: pip
       - if: steps.robo.outputs.pular == '0'
         uses: actions/cache/restore@v4
         with:
@@ -45,7 +46,9 @@ jobs:
           key: estado-${{ github.run_id }}
           restore-keys: estado-
       - if: steps.robo.outputs.pular == '0'
-        run: pip install playwright==1.49.0 && python -m playwright install --with-deps chromium
+        name: Instalar
+        # usa o Chrome que já vem no servidor; não baixa navegador nem pacotes do sistema (era o que travava)
+        run: pip install -r requirements.txt
       - if: steps.robo.outputs.pular == '0'
         name: Verificar e avisar
         env:
