@@ -32,19 +32,25 @@ jobs:
             echo "Robô parado – monitor verifica."
             echo "pular=0" >> "$GITHUB_OUTPUT"
           fi
-      - if: steps.robo.outputs.pular == '0'
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
       - if: steps.robo.outputs.pular == '0'
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
-      - if: steps.robo.outputs.pular == '0'
-        uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@v4
         with:
           path: estado
           key: estado-${{ github.run_id }}
           restore-keys: estado-
+      - if: steps.robo.outputs.pular == '1'
+        name: Robô travado?
+        # com o robô ligado: só avisa no Telegram se ele ficou sem progresso (não entra no eLaw)
+        env:
+          ROBO_TRAVADO: ${{ vars.ROBO_TRAVADO }}
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT: ${{ secrets.TELEGRAM_CHAT }}
+        run: mkdir -p estado && python3 alerta_robo.py
       - if: steps.robo.outputs.pular == '0'
         name: Instalar
         # usa o Chrome que já vem no servidor; não baixa navegador nem pacotes do sistema (era o que travava)
@@ -60,7 +66,7 @@ jobs:
           TELEGRAM_CHAT: ${{ secrets.TELEGRAM_CHAT }}
           EVENTO: ${{ github.event_name }}
         run: mkdir -p estado && python monitor.py
-      - if: steps.robo.outputs.pular == '0' && always()
+      - if: always()
         uses: actions/cache/save@v4
         with:
           path: estado
