@@ -236,17 +236,27 @@ def manter_ativo():
 
 
 def avisar(total, linhas):
-    """Só avisa quando aparece coisa nova (linha nova ou total maior que na última verificação)."""
+    """Só avisa quando aparece coisa nova: linha nova, total maior ou QUALQUER coluna de qualquer linha maior
+    (Prováveis ou Remota) que na última verificação. Assim, alguém tratar numa coluna não esconde
+    publicações novas que chegaram em outra."""
     arq = "estado/ultimo.json"
     try:
         with open(arq, encoding="utf-8") as f:
             antes = json.load(f)
     except Exception:
-        antes = {"total": 0, "chaves": []}
-    # guarda só "impressões digitais" das linhas, nunca os dados em si
-    chaves = sorted(hashlib.sha256(f"{l['situacao']}|{l['data']}|{l['diario']}".encode()).hexdigest()[:16]
-                    for l in linhas)
+        antes = {"total": 0, "chaves": [], "colunas": {}}
+    # guarda só "impressões digitais" das linhas e as contagens, nunca os dados em si
+    colunas = {}
+    for l in linhas:
+        c = hashlib.sha256(f"{l['situacao']}|{l['data']}|{l['diario']}".encode()).hexdigest()[:16]
+        atual = colunas.setdefault(c, {"p": 0, "r": 0})
+        atual["p"] += l["provaveis"]
+        atual["r"] += l["remota"]
+    chaves = sorted(colunas)
     novas = [c for c in chaves if c not in antes.get("chaves", [])]
+    ant_col = antes.get("colunas") or {}
+    subiu = [c for c in chaves if c in ant_col and
+             (colunas[c]["p"] > ant_col[c].get("p", 0) or colunas[c]["r"] > ant_col[c].get("r", 0))]
     try:
         os.remove(ARQ_PROBLEMA)                 # tudo normal de novo
     except OSError:
@@ -264,7 +274,7 @@ def avisar(total, linhas):
             os.makedirs("estado", exist_ok=True)
             with open(arq_teste, "w") as f:
                 f.write(str(time.time()))
-    if total and (novas or total > antes.get("total", 0)):
+    if total and (novas or subiu or total > antes.get("total", 0)):
         corpo = "\n".join(f"• {l['diario']} ({l['data']}, {l['situacao']}): {l['provaveis'] + l['remota']}"
                            for l in linhas[:15])
         telegram(f"📢 eLaw – {CLIENTE}: {total} publicação(ões) aguardando tratamento\n{corpo}")
@@ -272,7 +282,7 @@ def avisar(total, linhas):
         print("Nada novo")
     os.makedirs("estado", exist_ok=True)
     with open(arq, "w", encoding="utf-8") as f:
-        json.dump({"total": total, "chaves": chaves}, f)
+        json.dump({"total": total, "chaves": chaves, "colunas": colunas}, f)
 
 
 ARQ_FALHAS = "estado/falhas.txt"
