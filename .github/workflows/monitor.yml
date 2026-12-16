@@ -50,7 +50,8 @@ jobs:
           ROBO_TRAVADO: ${{ vars.ROBO_TRAVADO }}
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT: ${{ secrets.TELEGRAM_CHAT }}
-        run: mkdir -p estado && python3 alerta_robo.py
+        # e anota que o robô trabalhou: na próxima verificação, o que sobrou vira o ponto de partida (sem aviso falso)
+        run: mkdir -p estado && echo 1 > estado/robo_trabalhou.txt && python3 alerta_robo.py
       - if: steps.robo.outputs.pular == '0'
         name: Instalar
         # usa o Chrome que já vem no servidor; não baixa navegador nem pacotes do sistema (era o que travava)

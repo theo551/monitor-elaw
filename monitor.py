@@ -261,6 +261,22 @@ def avisar(total, linhas):
         os.remove(ARQ_PROBLEMA)                 # tudo normal de novo
     except OSError:
         pass
+    # O robô trabalhou desde a última verificação (o monitor ficou de fora): o que está na tabela agora
+    # é o que o robô deixou (adiados para a equipe). Só registra como ponto de partida, sem alarme.
+    marca = "estado/robo_trabalhou.txt"
+    if os.path.exists(marca):
+        os.makedirs("estado", exist_ok=True)
+        with open(arq, "w", encoding="utf-8") as f:
+            json.dump({"total": total, "chaves": chaves, "colunas": colunas}, f)
+        try:
+            os.remove(marca)
+        except OSError:
+            pass
+        if total:
+            telegram(f"🤖 Robô terminou. Ficaram {total} publicação(ões) de {CLIENTE} na tabela "
+                     "(adiadas para a equipe). A partir de agora aviso só o que entrar de novo.")
+        print("Robô trabalhou: tabela registrada como ponto de partida")
+        return
     # disparo manual: confirma no Telegram, no máximo 1 vez a cada 12 h
     # (o disparo automático de 15 em 15 min também chega como manual)
     if os.environ.get("EVENTO") == "workflow_dispatch":
