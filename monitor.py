@@ -194,8 +194,10 @@ def telegram(texto):
     try:
         _tg("sendMessage", {"chat_id": chat, "text": texto})
         print("Telegram: aviso enviado")
-    except Exception:
-        print("Telegram: falhou ao enviar")
+        return True
+    except Exception as e:
+        print(f"Telegram: falhou ao enviar ({getattr(e, 'code', type(e).__name__)})")
+        return False
 
 
 ARQ_PROBLEMA = "estado/problema.txt"
@@ -286,10 +288,11 @@ def avisar(total, linhas):
         except Exception:
             ultimo = 0
         if time.time() - ultimo > 12 * 3600:
-            telegram(f"✅ Monitor funcionando. Agora: {total} publicação(ões) de {CLIENTE} aguardando tratamento.")
-            os.makedirs("estado", exist_ok=True)
-            with open(arq_teste, "w") as f:
-                f.write(str(time.time()))
+            # só conta como enviado se chegou (se falhar, tenta de novo na próxima verificação)
+            if telegram(f"✅ Monitor funcionando. Agora: {total} publicação(ões) de {CLIENTE} aguardando tratamento."):
+                os.makedirs("estado", exist_ok=True)
+                with open(arq_teste, "w") as f:
+                    f.write(str(time.time()))
     if total and (novas or subiu or total > antes.get("total", 0)):
         corpo = "\n".join(f"• {l['diario']} ({l['data']}, {l['situacao']}): {l['provaveis'] + l['remota']}"
                            for l in linhas[:15])
